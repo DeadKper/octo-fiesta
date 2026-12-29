@@ -182,18 +182,15 @@ public partial class SubsonicController : ControllerBase
         var subsonicResult = await subsonicTask;
         var externalResult = await externalTask;
 
-        _logger.LogInformation("RG enrichment: {Count} external songs", externalResult.Songs.Count);
-        // Songs already downloaded carry ReplayGain 2.0 tags; surface them so clients
+                // Songs already downloaded carry ReplayGain 2.0 tags; surface them so clients
         // (Feishin et al.) can normalize playback without re-fetching the file.
         foreach (var song in externalResult.Songs)
         {
             var localPath = await _localLibraryService.GetLocalPathForExternalSongAsync(
                 song.ExternalProvider ?? "", song.ExternalId ?? "");
-            _logger.LogInformation("RG lookup: {P}:{I} -> {Path}", song.ExternalProvider, song.ExternalId, localPath ?? "MISS");
             if (localPath == null) continue;
             song.LocalPath = localPath;
             var (gain, peak) = ReplayGainTagger.ReadTags(localPath);
-            _logger.LogInformation("RG tags for {Id}: gain={G} peak={P}", song.ExternalId, gain, peak);
             if (gain.HasValue) song.ReplayGainTrackGain = gain;
             if (peak.HasValue) song.ReplayGainTrackPeak = peak;
         }
