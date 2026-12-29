@@ -114,14 +114,22 @@ public static class ReplayGainTagger
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit(120_000);
 
-        var integratedMatch = IntegratedPattern.Match(stderr);
-        var peakMatch = PeakPattern.Match(stderr);
-        double? integrated = integratedMatch.Success
+        // ebur128 prints per-frame lines AND a final "Summary:" block; only the
+        // summary carries the real integrated loudness. Take the LAST match.
+        var integratedMatch = IntegratedPattern.Matches(stderr) is { Count: > 0 } ims ? ims[^1] : null;
+        var peakMatch = PeakPattern.Matches(stderr) is { Count: > 0 } pms ? pms[^1] : null;
+        double? integrated = integratedMatch is { Success: true }
             ? double.Parse(integratedMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
             : null;
-        double? peak = peakMatch.Success
+        double? peak = peakMatch is { Success: true }
             ? double.Parse(peakMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
             : null;
+        // A near-silence measurement means the parse or the decode went wrong:
+        // better untagged than 52 dB of nonsense.
+        if (integrated is < -60)
+        {
+            return (null, null);
+        }
         return (integrated, peak);
     }
 
