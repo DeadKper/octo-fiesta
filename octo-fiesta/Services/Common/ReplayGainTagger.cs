@@ -32,7 +32,7 @@ public static class ReplayGainTagger
         try
         {
             using var file = TagLib.File.Create(filePath);
-            var apple = file.Tag as TagLib.Mpeg4.AppleTag;
+            var apple = file.GetTag(TagLib.TagTypes.Apple) as TagLib.Mpeg4.AppleTag;
             double? gain = null, peak = null;
             if (apple != null)
             {
