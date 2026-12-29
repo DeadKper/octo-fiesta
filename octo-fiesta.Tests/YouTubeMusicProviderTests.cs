@@ -6,6 +6,7 @@ using octo_fiesta.Models.Domain;
 using octo_fiesta.Models.Settings;
 using octo_fiesta.Models.Subsonic;
 using octo_fiesta.Services.Subsonic;
+using System.Text.RegularExpressions;
 using octo_fiesta.Services.YouTubeMusic;
 
 namespace octo_fiesta.Tests;
@@ -305,4 +306,59 @@ public class YouTubeMusicProviderTests
     public void PlaylistCurator_NamesTheService()
         => Assert.Equal("🎵 YouTube Music Ilan",
             PlaylistCurator.ArtistName(new ExternalPlaylist { Provider = "youtubemusic", CuratorName = "Ilan" }));
+
+    [Theory]
+    [InlineData("8nI1CDsNZI0")]
+    [InlineData("https://youtu.be/8nI1CDsNZI0")]
+    [InlineData("https://www.youtube.com/watch?v=8nI1CDsNZI0")]
+    [InlineData("https%3A%2F%2Fyoutu.be%2F8nI1CDsNZI0")]
+    [InlineData("https://www.youtube.com/shorts/8nI1CDsNZI0")]
+    public void IsVideoLinkOrId_DetectsVideoQueries(string query)
+        => Assert.True(YouTubeMusicMetadataService.IsVideoLinkOrId(query));
+
+    [Theory]
+    [InlineData("roki mori calliope")]
+    [InlineData("Feed the Machine")]
+    [InlineData("short")]
+    [InlineData("nowplaying1234")]
+    public void IsVideoLinkOrId_RejectsNormalQueries(string query)
+        => Assert.False(YouTubeMusicMetadataService.IsVideoLinkOrId(query));
+
+    [Fact]
+    public async Task SearchSongs_WithVideoId_ResolvesTheVideoAsOneSong()
+    {
+        var handler = new TidalStubHandler().Respond("/youtubei/v1/next", NextPage);
+
+        var songs = await Metadata(handler).SearchSongsAsync("fa5IWHDbftI", 20);
+
+        var song = Assert.Single(songs);
+        Assert.Equal("fa5IWHDbftI", song.ExternalId);
+        Assert.Equal("One More Time", song.Title);
+        // The ext-youtubemusic-song-<id> shape is SubsonicResponseBuilder's job;
+        // here the metadata layer only has to carry the raw external id.
+        Assert.Contains("\"videoId\":\"fa5IWHDbftI\"", handler.Bodies.Single());
+    }
+
+    [Fact]
+    public async Task SearchSongs_WithUnresolvableId_FallsBackToCatalogSearch()
+    {
+        var handler = new TidalStubHandler().Respond("/youtubei/v1/search", ByBody(
+            ("EgWKAQIIAWoKEAoQCRADEAQQBQ", Fill("""{"contents":[@song]}""",
+                ("song", SearchSong("fa5IWHDbftI", "One More Time"))))));
+
+        var songs = await Metadata(handler).SearchSongsAsync("nomatch_x1", 20);
+
+        Assert.Equal("fa5IWHDbftI", Assert.Single(songs).ExternalId);
+    }
+
+    [Fact]
+    public async Task SearchSongs_WithUrlQuery_ResolvesTheLinkedVideo()
+    {
+        var handler = new TidalStubHandler().Respond("/youtubei/v1/next", NextPage);
+
+        var songs = await Metadata(handler).SearchSongsAsync("https%3A%2F%2Fyoutu.be%2Ffa5IWHDbftI", 20);
+
+        var song = Assert.Single(songs);
+        Assert.Equal("fa5IWHDbftI", song.ExternalId);
+    }
 }

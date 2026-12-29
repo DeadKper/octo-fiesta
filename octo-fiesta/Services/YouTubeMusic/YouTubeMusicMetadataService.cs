@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using octo_fiesta.Models.Domain;
 using octo_fiesta.Models.Search;
@@ -33,9 +34,59 @@ public class YouTubeMusicMetadataService : IMusicMetadataService
         _subsonicSettings = subsonicSettings.Value;
     }
 
+    // A bare 11-char video id or a YouTube link (watch?v=, youtu.be/, /shorts/),
+    // optionally URL-encoded by the caller. Catalog search never surfaces such
+    // videos, but the player resolves them, so they answer as a single song.
+    private static readonly Regex VideoIdPattern =
+        new(@"(?:watchv=|youtube/|/shorts/|=)?([A-Za-z0-9_-]{11})(?:\?|&|$)",
+            RegexOptions.Compiled);
+
+    internal static bool IsVideoLinkOrId(string query)
+    {
+        var decoded = Uri.UnescapeDataString(query).Trim();
+        if (decoded.Contains("youtube.com") || decoded.Contains("youtu.be"))
+        {
+            return VideoIdPattern.IsMatch(decoded);
+        }
+        return decoded.Length == 11 && VideoIdPattern.IsMatch(decoded);
+    }
+
+    internal static string ExtractVideoId(string query)
+    {
+        var decoded = Uri.UnescapeDataString(query).Trim();
+        return VideoIdPattern.Match(decoded).Groups[1].Value;
+    }
+
     public async Task<List<Song>> SearchSongsAsync(string query, int limit = 20)
-        => SearchItems(await _client.SearchAsync(query, SongsFilter), YouTubeMusicParser.ParseListSong)
+    {
+        if (IsVideoLinkOrId(query))
+        {
+            return await SearchByVideoLink(query, limit);
+        }
+        return SearchItems(await _client.SearchAsync(query, SongsFilter), YouTubeMusicParser.ParseListSong)
             .Where(ShouldIncludeSong).Take(limit).ToList();
+    }
+
+    /// <summary>
+    /// A YouTube link or bare video id as the search query: resolve the video
+    /// with the player (NextAsync) and return it as one song. Videos outside
+    /// the YT Music catalog are invisible to catalog search but download and
+    /// play exactly like catalog tracks. Falls back to the normal catalog
+    /// search when the id does not resolve, so a false-positive 11-char query
+    /// never yields an empty result.
+    /// </summary>
+    private async Task<List<Song>> SearchByVideoLink(string query, int limit)
+    {
+        var videoId = ExtractVideoId(query);
+        var song = YouTubeMusicParser.ParsePanelSongs(await _client.NextAsync(videoId, null))
+            .FirstOrDefault(s => s.ExternalId == videoId);
+        if (song == null)
+        {
+            return SearchItems(await _client.SearchAsync(query, SongsFilter), YouTubeMusicParser.ParseListSong)
+                .Where(ShouldIncludeSong).Take(limit).ToList();
+        }
+        return [song];
+    }
 
     public async Task<List<Album>> SearchAlbumsAsync(string query, int limit = 20)
         => SearchItems(await _client.SearchAsync(query, AlbumsFilter), YouTubeMusicParser.ParseSearchAlbum).Take(limit).ToList();
