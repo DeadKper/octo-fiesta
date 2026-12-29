@@ -193,6 +193,7 @@ public partial class SubsonicController : ControllerBase
             if (localPath == null) continue;
             song.LocalPath = localPath;
             var (gain, peak) = ReplayGainTagger.ReadTags(localPath);
+            _logger.LogInformation("RG tags for {Id}: gain={G} peak={P}", song.ExternalId, gain, peak);
             if (gain.HasValue) song.ReplayGainTrackGain = gain;
             if (peak.HasValue) song.ReplayGainTrackPeak = peak;
         }
