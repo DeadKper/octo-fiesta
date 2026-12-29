@@ -182,7 +182,7 @@ public partial class SubsonicController : ControllerBase
         var subsonicResult = await subsonicTask;
         var externalResult = await externalTask;
 
-        _logger.LogDebug("RG enrichment: {Count} external songs", externalResult.Songs.Count);
+        _logger.LogInformation("RG enrichment: {Count} external songs", externalResult.Songs.Count);
         // Songs already downloaded carry ReplayGain 2.0 tags; surface them so clients
         // (Feishin et al.) can normalize playback without re-fetching the file.
         foreach (var song in externalResult.Songs)
