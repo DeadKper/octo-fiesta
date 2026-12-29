@@ -189,6 +189,7 @@ public partial class SubsonicController : ControllerBase
         {
             var localPath = await _localLibraryService.GetLocalPathForExternalSongAsync(
                 song.ExternalProvider ?? "", song.ExternalId ?? "");
+            _logger.LogInformation("RG lookup: {P}:{I} -> {Path}", song.ExternalProvider, song.ExternalId, localPath ?? "MISS");
             if (localPath == null) continue;
             song.LocalPath = localPath;
             var (gain, peak) = ReplayGainTagger.ReadTags(localPath);
