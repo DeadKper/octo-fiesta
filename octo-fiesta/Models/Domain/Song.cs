@@ -41,6 +41,12 @@ public class Song
     /// Full release date (format: YYYY-MM-DD)
     /// </summary>
     public string? ReleaseDate { get; set; }
+
+    /// <summary>ReplayGain 2.0 track gain in dB, if the local file carries the tags.</summary>
+    public double? ReplayGainTrackGain { get; set; }
+
+    /// <summary>ReplayGain 2.0 track peak as a linear multiplier, if the local file carries the tags.</summary>
+    public double? ReplayGainTrackPeak { get; set; }
     
     /// <summary>
     /// Album artist name (may differ from track artist)

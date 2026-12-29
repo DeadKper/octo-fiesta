@@ -24,6 +24,65 @@ public static class ReplayGainTagger
         new(@"Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", RegexOptions.Compiled);
 
     /// <summary>
+    /// Reads ReplayGain 2.0 tags from a local file without modifying it.
+    /// Returns (trackGainDb, trackPeakLinear); (null, null) when the file has no tags.
+    /// </summary>
+    public static (double? Gain, double? Peak) ReadTags(string filePath)
+    {
+        try
+        {
+            using var file = TagLib.File.Create(filePath);
+            var apple = file.Tag as TagLib.Mpeg4.AppleTag;
+            double? gain = null, peak = null;
+            if (apple != null)
+            {
+                var g = apple.GetDashBox("com.apple.iTunes", "replaygain_track_gain");
+                var p = apple.GetDashBox("com.apple.iTunes", "replaygain_track_peak");
+                gain = ParseGain(g);
+                peak = ParsePeak(p);
+            }
+            else if (file.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3)
+            {
+                foreach (var frame in id3.OfType<TagLib.Id3v2.UserTextInformationFrame>())
+                {
+                    var text = frame.Text.Length > 0 ? frame.Text[0] : null;
+                    var rest = frame.Text.Length > 1 ? frame.Text[1] : null;
+                    if (string.Equals(text, "REPLAYGAIN_TRACK_GAIN", StringComparison.OrdinalIgnoreCase))
+                        gain = ParseGain(rest);
+                    else if (string.Equals(text, "REPLAYGAIN_TRACK_PEAK", StringComparison.OrdinalIgnoreCase))
+                        peak = ParsePeak(rest);
+                }
+            }
+            else if (file.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment xiph)
+            {
+                var g = xiph.GetField("REPLAYGAIN_TRACK_GAIN");
+                var p = xiph.GetField("REPLAYGAIN_TRACK_PEAK");
+                gain = g.Length > 0 ? ParseGain(g[0]) : null;
+                peak = p.Length > 0 ? ParsePeak(p[0]) : null;
+            }
+            return (gain, peak);
+        }
+        catch
+        {
+            return (null, null);
+        }
+    }
+
+    private static double? ParseGain(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return double.TryParse(text.Split(' ')[0], System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    private static double? ParsePeak(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return double.TryParse(text.Split(' ')[0], System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    /// <summary>
     /// Measures and tags the file if the runtime has ffmpeg. Any error is logged and
     /// swallowed. Safe to call on any container format TagLib can open.
     /// </summary>

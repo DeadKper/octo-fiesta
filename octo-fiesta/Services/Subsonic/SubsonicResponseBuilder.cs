@@ -570,6 +570,15 @@ public class SubsonicResponseBuilder
             ["displayComposer"] = ""
         };
 
+        if (song.ReplayGainTrackGain.HasValue)
+        {
+            result["replayGain"] = new Dictionary<string, object>
+            {
+                ["trackGain"] = song.ReplayGainTrackGain.Value,
+                ["trackPeak"] = song.ReplayGainTrackPeak ?? 1.0
+            };
+        }
+
         if (!string.IsNullOrWhiteSpace(song.Isrc)) result["isrc"] = new[] { song.Isrc };
         // "clean" means an edited version; a non-explicit flag does not establish one.
         if (song.IsExplicit == true) result["explicitStatus"] = "explicit";

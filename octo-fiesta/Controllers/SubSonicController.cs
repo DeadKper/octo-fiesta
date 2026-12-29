@@ -181,6 +181,19 @@ public partial class SubsonicController : ControllerBase
 
         var subsonicResult = await subsonicTask;
         var externalResult = await externalTask;
+
+        // Songs already downloaded carry ReplayGain 2.0 tags; surface them so clients
+        // (Feishin et al.) can normalize playback without re-fetching the file.
+        foreach (var song in externalResult.Songs)
+        {
+            var localPath = await _localLibraryService.GetLocalPathForExternalSongAsync(
+                song.ExternalProvider ?? "", song.ExternalId ?? "");
+            if (localPath == null) continue;
+            song.LocalPath = localPath;
+            var (gain, peak) = ReplayGainTagger.ReadTags(localPath);
+            if (gain.HasValue) song.ReplayGainTrackGain = gain;
+            if (peak.HasValue) song.ReplayGainTrackPeak = peak;
+        }
         // A provider that pads playlist search rather than returning nothing puts
         // unrelated entries in the album section. Keep only what answers the query.
         var playlistResult = PlaylistRelevanceFilter.Apply(cleanQuery, await playlistTask);
