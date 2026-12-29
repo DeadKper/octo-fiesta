@@ -1078,6 +1078,7 @@ public abstract class BaseDownloadService : IDownloadService, IDisposable
             workPath = CorrectExtensionIfNeeded(workPath);
 
             await WriteMetadataAsync(workPath, song, cancellationToken);
+            ReplayGainTagger.TagFile(workPath, Logger);
 
             // Fragmented MP4 (Tidal HI_RES FLAC-in-MP4) carries no top-level duration; patch it
             // so tag scanners don't report 0:00. Done last so it survives the metadata write.
