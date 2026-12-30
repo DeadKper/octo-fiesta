@@ -111,7 +111,18 @@ public static class ReplayGainTagger
             var peakText = peakLinear.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture);
 
             using var tagFile = TagLib.File.Create(filePath);
-            switch (tagFile)
+            if (tagFile is TagLib.Flac.File flac)
+            {
+                // FLAC carries ReplayGain in VORBIS_COMMENT (what metaflac, navidrome's
+                // taglib and ExoPlayer's VorbisComment metadata all read) — not in an
+                // ID3v2 TXXX block, which nothing reads inside a FLAC.
+                if (flac.GetTag(TagLib.TagTypes.Xiph, create: true) is TagLib.Ogg.XiphComment comments)
+                {
+                    comments.SetField("REPLAYGAIN_TRACK_GAIN", gainText);
+                    comments.SetField("REPLAYGAIN_TRACK_PEAK", peakText);
+                }
+            }
+            else switch (tagFile)
             {
                 case TagLib.Mpeg4.File mpeg4:
                     WriteAppleFreeform(mpeg4, "replaygain_track_gain", gainText);
