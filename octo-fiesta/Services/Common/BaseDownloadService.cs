@@ -709,11 +709,9 @@ public abstract class BaseDownloadService : IDownloadService, IDisposable
         }
     }
 
-    // YT-direct wiring: the yt service's stream-triggered downloads are reapable cache;
-    // pinning (star/playlist-add) writes to the permanent path. Other providers unchanged.
+    // In Cache mode, downloads go to cache unless forcePermanent is set (used by star album/playlist)
     private bool IsCacheDownload(bool forcePermanent) =>
-        SubsonicSettings.StorageMode == StorageMode.Cache && !forcePermanent
-        || YtDirectStorage.IsCacheDownload(ProviderName, forcePermanent);
+        SubsonicSettings.StorageMode == StorageMode.Cache && !forcePermanent;
 
     private async Task RunAsync(TrackDownload download, DownloadRequest request, CancellationToken cancellationToken)
     {
@@ -1037,7 +1035,7 @@ public abstract class BaseDownloadService : IDownloadService, IDisposable
     /// <param name="replacedPath">A file this download supersedes, removed only once the new one is in place.</param>
     protected async Task<string> SaveDownloadStreamToFileAsync(DownloadResult result, Song song, bool toCache, CancellationToken cancellationToken, Action<ProgressiveDownload>? onReadable = null, string? replacedPath = null)
     {
-        var basePath = toCache ? CachePath : YtDirectStorage.ResolvePermanentPath(ProviderName, DownloadPath);
+        var basePath = toCache ? CachePath : DownloadPath;
 
         // An upgrade takes the place and name of the file it replaces, which may have been
         // renamed since; only its extension may change
